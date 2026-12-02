@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "run_name": "foundir_rain_flux2_degraded_anchor_formal_v1",
+  "status": "user_authorized_rain_degraded_anchor_fidelity_gate",
+  "scope": {
+    "category": "10Rain",
+    "qwen_degradation_conditioning": false,
+    "mixed_degradations": false,
+    "pixel_refiner": false,
+    "official_foundir_test_accessed": false,
+    "sealed_internal_accessed": false
+  },
+  "model": {
+    "name": "flux.2-klein-base-4b",
+    "prompt": "Remove rain streaks from the reference image and restore a clean image. Preserve the exact content, geometry, identity, color, and texture.",
+    "dtype": "bfloat16",
+    "flow_weights": "models/flux2-klein-base-4b/flux-2-klein-base-4b.safetensors",
+    "flow_weights_sha256": "9c5fed22b76baea749d88fc2abe3ad53245e7b21a0d353a762665eea00043b92",
+    "autoencoder_weights": "models/flux2-klein-base-4b/ae.safetensors",
+    "autoencoder_weights_sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+    "text_encoder": "models/qwen3-4b-fp8",
+    "prompt_context_cache": "checkpoints/foundir_rain_flux2_prompt_context_v1.safetensors",
+    "prompt_context_cache_sha256": "8fbe32b1e357fcade91f18e85608fc39606c9a32541ddd8c3741dc9662701184"
+  },
+  "data": {
+    "source_manifest": "manifests/foundir_five_type_pairs_v1.csv",
+    "source_manifest_sha256": "e8c018879029c0bcc2da8d074cc4999541158ca97d07f48aadbcdddcdccc3ca7",
+    "frozen_manifest": "manifests/foundir_rain_flux2_source_diverse_pilot_v1.csv",
+    "frozen_manifest_metadata": "manifests/foundir_rain_flux2_source_diverse_pilot_v1.json",
+    "manifest_origin_config_sha256": "ab55489d25a03c1801c7d425e9fb42b0aa92d81b5b0d433bd9c9f4fefb1a2f71",
+    "category": "10Rain",
+    "train_role": "pilot_train",
+    "validation_role": "pilot_validation",
+    "tiny_overfit_split": "train",
+    "tiny_overfit_records": 1580,
+    "tiny_overfit_unique_source_groups": 1580,
+    "frozen_validation_split": "validation",
+    "frozen_validation_records": 100,
+    "frozen_validation_unique_source_groups": 100,
+    "crop_size": 512,
+    "loading": "per_rank_lazy_crop_cache",
+    "selection_seed": 2026102001,
+    "crop_seed": 2026091706
+  },
+  "lora": {
+    "initialization": "fresh_zero_lora",
+    "rank": 32,
+    "alpha": 32.0,
+    "dropout": 0.0,
+    "target_patterns": [
+      "double_blocks.*.img_attn.qkv",
+      "double_blocks.*.img_attn.proj",
+      "single_blocks.*.linear1",
+      "single_blocks.*.linear2"
+    ],
+    "expected_module_count": 50
+  },
+  "training": {
+    "objective": "degraded_anchored_residual_flow_with_rain_change_fidelity",
+    "seed": 2026102012,
+    "max_steps": 5000,
+    "checkpoint_steps": [500, 1000, 2000, 3500, 5000],
+    "global_batch_size": 32,
+    "micro_batch_size_per_rank": 1,
+    "gradient_accumulation_steps": 4,
+    "learning_rate": 0.00002,
+    "weight_decay": 0.0,
+    "max_grad_norm": 1.0,
+    "timestep_sampling": "uniform",
+    "anchor_noise_scale": 0.05,
+    "reference_time_coordinate": 10,
+    "losses": {
+      "flow_mse_weight": 1.0,
+      "predicted_clean_latent_l1_weight": 0.5,
+      "rgb_charbonnier_weight": 1.0,
+      "rain_change_weight": 2.0,
+      "unchanged_identity_weight": 0.25,
+      "lpips_weight": 0.02,
+      "rgb_every_steps": 4,
+      "rain_change_scale_m11": 0.08,
+      "charbonnier_epsilon": 0.001
+    }
+  },
+  "inference": {
+    "schedule": "linear_degraded_anchor_euler",
+    "num_steps": 6,
+    "guidance": 1.0,
+    "seed": 2026102013,
+    "evaluate_steps": [0, 500, 1000, 2000, 3500, 5000],
+    "visual_records": 16,
+    "validation_visual_records": 100,
+    "final_train_metric_records": 16,
+    "final_validation_metric_records": 100
+  },
+  "gate": {
+    "protocol": "frozen_100_source_disjoint_rain_development",
+    "validation_psnr_minimum": 34.2,
+    "validation_lpips_maximum": 0.08,
+    "automatic_full_development_launch": false,
+    "qualification_only": false
+  },
+  "distributed": {
+    "backend": "nccl",
+    "required_world_size": 8,
+    "minimum_memory_gib": 75,
+    "allowed_gpu_name_fragments": ["H100", "H200"]
+  },
+  "runtime": {
+    "output_dir": "checkpoints/foundir_rain_flux2_degraded_anchor_formal_v1",
+    "torch_home": "models/torch",
+    "offline": true
+  }
+}

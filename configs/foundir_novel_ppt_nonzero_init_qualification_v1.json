@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "purpose": "Initialization-only repair engineering qualification; full training pool, no auto formal",
+  "parent_config": "configs/foundir_dual_retry_execution_v1.json",
+  "parent_sha256": "69db2e2f8a0e2dd3675bb7999968d4109ac4abb708151f909045dfb8578426ef",
+  "qualification_receipt": "checkpoints/foundir_dual_retry_v1/ppt/qualification_v1/result.json",
+  "qualification_receipt_sha256": "6d3e9280ae7ac5c7255c165a9abbc2abda26c9c043f76c400c506ebf7b92afec",
+  "mode": "nonzero_init_qualification",
+  "steps": 25,
+  "learning_rate_horizon": 8530,
+  "checkpoint_every": 25,
+  "train_records": 54585,
+  "train_source_groups": 1755,
+  "development_records": 256,
+  "global_batch": 32,
+  "world_size": 8,
+  "crop": 256,
+  "recipe": "Only NAF beta/gamma initialization changes from zero to 0.1; final head remains zero; inherited data, losses, three-step trajectory, seed, batch and LR horizon unchanged",
+  "output_root": "checkpoints/foundir_novel_ppt_nonzero_init_v1",
+  "qualification_or_trainfit_may_seed": false,
+  "resume": "Not supported for the 25-step qualification; no old/fixed32/qualification weights may seed a new scientific run",
+  "auto_continue_to_8530": false,
+  "wall_hours_planning": [
+    0.25,
+    0.5
+  ],
+  "allocated_gpu_hours_planning": [
+    2,
+    4
+  ],
+  "protected_pixels_accessed": false,
+  "control_config": "configs/foundir_novel_ppt_full_data_stage1_v1.json",
+  "control_config_sha256": "dc7a41787e75731f2034644d58c5c9fdef2744a34f7ccf1e0c1fba723a2fab2b",
+  "internal_residual_init": 0.1,
+  "final_head_init": 0,
+  "new_gpu_qualification_required": true,
+  "auto_launch_formal": false
+}

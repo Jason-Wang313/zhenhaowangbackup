@@ -1,0 +1,4 @@
+# Finite Gate-1 metric contract. The base torch stack is inherited from the
+# workspace-local gpu-train-stable environment and identity-frozen separately.
+pyiqa==0.1.16
+lpips==0.1.4

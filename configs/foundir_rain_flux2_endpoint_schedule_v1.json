@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "run_name": "foundir_rain_flux2_endpoint_schedule_v1",
+  "status": "user_authorized_no_training_rain_endpoint_schedule_diagnostic",
+  "parent_config": "configs/foundir_rain_flux2_degraded_anchor_formal_v1.json",
+  "parent_config_sha256": "750fd8b81adc640b70c38317c836b7c2a04d5b6155104f744d2bddd6bd8cd085",
+  "checkpoint": "checkpoints/foundir_rain_flux2_degraded_anchor_formal_v1/step_000500.safetensors",
+  "checkpoint_sha256": "6c79aa5abdc57cd3cad83b26fa7b6e91e592d64c31e7ffc4062414d8ec1f0d54",
+  "checkpoint_step": 500,
+  "inference_steps": [1, 2, 4, 6],
+  "validation_records": 100,
+  "output_dir": "checkpoints/foundir_rain_flux2_endpoint_schedule_v1",
+  "gate": {
+    "minimum_psnr": 34.2,
+    "maximum_lpips": 0.08,
+    "automatic_training_launch": false
+  },
+  "required_world_size": 8,
+  "allowed_gpu_name_fragments": ["H100", "H200"],
+  "protected_foundir_test_accessed": false,
+  "sealed_internal_accessed": false
+}
