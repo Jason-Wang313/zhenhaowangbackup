@@ -1,7 +1,6 @@
 """Reproduce Figures 5 and 6 of the fixed-expert analysis from paired official records."""
 
 import argparse
-from collections import Counter
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -11,14 +10,11 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib import colors
-from matplotlib.patches import Rectangle
-import numpy as np
+from selection_plate import route_figure
 
 
 REPORT_STEM = "foundir_official_vlm_router_v4_{}_4x2_2026-11-05.json"
 LABELS = ("blur", "noise", "haze", "rain", "lowlight")
-DISPLAY = ("Blur", "Noise", "Haze", "Rain", "Low light")
 TRUTH = dict(zip(("01Blur", "05Noise", "08Haze", "10Rain", "14Lowlight"), LABELS))
 ARMS = ("image_only", "conditional_v4", "known_class_reference")
 INK = "#252F32"
@@ -86,101 +82,6 @@ def load_pairs(repo):
             raise ValueError(f"An unchanged expert produced different scores for {key}")
         pairs.append(pair)
     return pairs
-
-
-def blend(start, end, fraction):
-    return (1 - fraction) * np.array(colors.to_rgb(start)) + fraction * np.array(
-        colors.to_rgb(end)
-    )
-
-
-def matrix(pairs, field):
-    counts = Counter((p.truth, getattr(p, field)) for p in pairs)
-    return np.array([[counts[truth, pred] for pred in LABELS] for truth in LABELS])
-
-
-def route_figure(pairs):
-    matrices = [matrix(pairs, arm) for arm in ("image", "conditional")]
-    np.testing.assert_array_equal(matrices[0].sum(axis=1), [150, 100, 200, 100, 50])
-    if [np.trace(m) for m in matrices] != [546, 590]:
-        raise ValueError("Official correct-selection totals changed")
-    fig = plt.figure(figsize=(6.76, 2.67))
-    fig.text(0.024, 0.965, "a", fontsize=11, fontweight="bold", va="top", color=GREEN)
-    fig.text(
-        0.064, 0.965, "Image features only", fontsize=10.6, fontweight="bold", va="top"
-    )
-    fig.text(0.525, 0.965, "b", fontsize=11, fontweight="bold", va="top", color=GREEN)
-    fig.text(
-        0.565, 0.965, "Image + VLM features", fontsize=10.6, fontweight="bold", va="top"
-    )
-    for i, table in enumerate(matrices):
-        ax = fig.add_axes((0.090 + i * 0.5, 0.185, 0.385, 0.58))
-        for row in range(5):
-            for col in range(5):
-                n = table[row, col]
-                x, y = col, row
-                if not n:
-                    continue
-                frac = n / table[row].sum()
-                tone = (
-                    blend("#E3EFEA", "#5A8376", frac)
-                    if row == col
-                    else blend("#F7E1D3", "#D18A6A", min(frac * 2, 1))
-                )
-                ax.add_patch(
-                    Rectangle(
-                        (x - 0.475, y - 0.46),
-                        0.95,
-                        0.92,
-                        facecolor=tone,
-                        edgecolor="none",
-                    )
-                )
-                ax.text(
-                    x,
-                    y,
-                    f"{n}",
-                    ha="center",
-                    va="center",
-                    fontsize=8.8,
-                    fontweight="bold" if row == col else "normal",
-                    color="white" if row == col and frac > 0.75 else INK,
-                )
-        ax.set(xlim=(-0.5, 4.5), ylim=(4.5, -0.5))
-        ax.set_xticks(range(5), DISPLAY, fontsize=7.35)
-        ax.set_yticks(range(5), DISPLAY, fontsize=7.65)
-        ax.tick_params(axis="both", which="both", length=0, pad=3)
-        ax.xaxis.tick_top()
-        for edge in ax.spines.values():
-            edge.set_visible(False)
-        for stop in np.arange(-0.5, 5, 1):
-            ax.axhline(stop, lw=0.40, c=PALE, zorder=0)
-            ax.axvline(stop, lw=0.40, c=PALE, zorder=0)
-        fig.text(
-            0.283 + i * 0.5,
-            0.859,
-            "Selected expert",
-            ha="center",
-            fontsize=7.3,
-            color=GRAY,
-        )
-        fig.text(
-            0.283 + i * 0.5,
-            0.118,
-            f"{np.trace(table)} / {table.sum()} correct",
-            ha="center",
-            fontsize=9.1,
-            fontweight="bold",
-            color=GREEN,
-        )
-    fig.text(
-        0.025,
-        0.029,
-        "Rows give the true category. Blank cells contain no images.",
-        fontsize=7.4,
-        color=GRAY,
-    )
-    return fig
 
 
 def callout(ax, label, xy, xytext, color):
