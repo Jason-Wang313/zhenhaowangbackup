@@ -3,17 +3,19 @@
 import argparse
 from dataclasses import dataclass
 import json
+from math import isclose
 from pathlib import Path
+from statistics import mean
 import subprocess
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from selection_plate import route_figure
 
 
 REPORT_STEM = "foundir_official_vlm_router_v4_{}_4x2_2026-11-05.json"
+INPUT_REPORT = "foundir_fullstack_official_input_baseline_3x2_terminal_2026-11-06.json"
 LABELS = ("blur", "noise", "haze", "rain", "lowlight")
 TRUTH = dict(zip(("01Blur", "05Noise", "08Haze", "10Rain", "14Lowlight"), LABELS))
 ARMS = ("image_only", "conditional_v4", "known_class_reference")
@@ -33,8 +35,8 @@ class Pair:
     delta_lpips: float
 
 
-def load_report(repo, kind):
-    relative = Path("reports", REPORT_STEM.format(kind))
+def load_report(repo, name):
+    relative = Path("reports", name)
     if (repo / relative).is_file():
         return json.loads((repo / relative).read_bytes())
     # Sparse Git checkouts may have the original tracked report only in HEAD.
@@ -44,9 +46,8 @@ def load_report(repo, kind):
     return json.loads(data)
 
 
-def load_pairs(repo):
-    plan = load_report(repo, "route_plan")["decisions"]
-    terminal = load_report(repo, "terminal")["arms"]
+def load_pairs(repo, terminal):
+    plan = load_report(repo, REPORT_STEM.format("route_plan"))["decisions"]
     rows = {}
     for arm in ARMS:
         values = terminal[arm]["rows"]
@@ -105,6 +106,68 @@ def callout(ax, label, xy, xytext, color):
     )
 
 
+def quality_axes():
+    fig = plt.figure(figsize=(6.76, 2.76))
+    ax = fig.add_axes((0.111, 0.188, 0.856, 0.766))
+    ax.grid(True, color="#E6E8E5", linewidth=0.45, zorder=0)
+    ax.axvline(0, color="#87918F", lw=0.78, zorder=1)
+    for edge in ("top", "right"):
+        ax.spines[edge].set_visible(False)
+    for edge in ("left", "bottom"):
+        ax.spines[edge].set_color("#84908F")
+        ax.spines[edge].set_linewidth(0.65)
+    ax.tick_params(axis="both", labelsize=7.9, length=3, width=0.6, color="#84908F")
+    return fig, ax
+
+
+def expert_gain_figure(comparison, known_rows):
+    fig, ax = quality_axes()
+    ax.set(xlim=(-3.5, 15.3), ylim=(25, 85), xticks=(-3, 0, 3, 6, 9, 12, 15),
+           yticks=(30, 40, 50, 60, 70, 80))
+    categories = [
+        ("01Blur", "Blur", (1.4, 53)),
+        ("05Noise", "Noise", (.60, 33.5)),
+        ("08Haze", "Haze", (7.32, 64.0)),
+        ("10Rain", "Rain", (7.55, 78.0)),
+        ("14Lowlight", "Low light", (10.0, 51.8)),
+    ]
+    if set(comparison) != {key for key, _, _ in categories}:
+        raise ValueError("Unexpected categories in the untreated-input evaluation")
+    for key, name, label_position in categories:
+        entry = comparison[key]
+        raw = entry["input"]
+        expert = entry["known_class_reference"]
+        rows = [row for row in known_rows if row["category"] == key]
+        if len(rows) != raw["count"] or not rows:
+            raise ValueError(f"Count mismatch for {name}")
+        for metric in ("psnr", "lpips"):
+            if not isclose(mean(r[metric] for r in rows), expert[metric], abs_tol=1e-5):
+                raise ValueError(f"Expert {metric} disagrees with the terminal report for {name}")
+        gain = expert["psnr"] - raw["psnr"]
+        reduction = 100 * (raw["lpips"] - expert["lpips"]) / raw["lpips"]
+        if not (isclose(gain, entry["expert_psnr_gain_db"], abs_tol=1e-5)
+                and isclose(reduction, entry["expert_lpips_reduction_percent"], abs_tol=1e-5)):
+            raise ValueError(f"Recomputed gain disagrees with the input report for {name}")
+        if gain >= 0 and reduction >= 0:
+            ax.scatter(gain, reduction, s=21, marker="o", facecolor="#69A190",
+                       edgecolor="#275D51", linewidth=.52, alpha=.84, zorder=3)
+            tone = GREEN
+        else:
+            ax.scatter(gain, reduction, s=36, marker="D", facecolor="none",
+                       edgecolor=RUST, linewidth=1.1, zorder=4)
+            tone = RUST
+        if name == "Blur":
+            callout(ax, f"Blur\nPSNR falls by {abs(gain):.2f} dB", (gain, reduction), label_position, tone)
+        elif name == "Low light":
+            callout(ax, f"Low light\nPSNR rises by {gain:.2f} dB", (gain, reduction), label_position, tone)
+        else:
+            ax.annotate(name, (gain, reduction), xytext=label_position, textcoords="data",
+                        fontsize=8.1, ha="left", va="center", color=tone)
+    ax.set_xlabel("PSNR gain over input (dB)", fontsize=8.9, labelpad=3)
+    ax.set_ylabel("LPIPS reduction from input (%)", fontsize=8.9, labelpad=4)
+    return fig
+
+
 def paired_figure(pairs):
     changed = [p for p in pairs if p.image != p.conditional]
     corrected = [p for p in changed if p.conditional == p.truth]
@@ -118,23 +181,14 @@ def paired_figure(pairs):
         p.image == p.truth or p.delta_psnr >= 0 or p.delta_lpips >= 0 for p in wrong
     ):
         raise ValueError("Wrong-to-wrong transitions differ from the official record")
-    fig = plt.figure(figsize=(6.76, 2.76))
-    ax = fig.add_axes((0.111, 0.188, 0.856, 0.766))
+    fig, ax = quality_axes()
     ax.set(
         xlim=(-26.5, 22.5),
         ylim=(-0.335, 0.55),
         xticks=(-20, -10, 0, 10, 20),
         yticks=(-0.2, 0, 0.2, 0.4),
     )
-    ax.grid(True, color="#E6E8E5", linewidth=0.45, zorder=0)
     ax.axhline(0, color="#87918F", lw=0.78, zorder=1)
-    ax.axvline(0, color="#87918F", lw=0.78, zorder=1)
-    for edge in ("top", "right"):
-        ax.spines[edge].set_visible(False)
-    for edge in ("left", "bottom"):
-        ax.spines[edge].set_color("#84908F")
-        ax.spines[edge].set_linewidth(0.65)
-    ax.tick_params(axis="both", labelsize=7.9, length=3, width=0.6, color="#84908F")
     ax.scatter(
         [p.delta_psnr for p in corrected],
         [p.delta_lpips for p in corrected],
@@ -206,7 +260,9 @@ def main():
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    pairs = load_pairs(args.repo)
+    terminal = load_report(args.repo, REPORT_STEM.format("terminal"))["arms"]
+    pairs = load_pairs(args.repo, terminal)
+    comparison = load_report(args.repo, INPUT_REPORT)["comparison"]
     plt.rcParams.update(
         {
             "font.family": "DejaVu Sans",
@@ -217,8 +273,9 @@ def main():
             "ytick.color": INK,
         }
     )
-    for filename, draw in (("figure5", route_figure), ("figure6", paired_figure)):
-        fig = draw(pairs)
+    figures = (("figure5", expert_gain_figure(comparison, terminal["known_class_reference"]["rows"])),
+               ("figure6", paired_figure(pairs)))
+    for filename, fig in figures:
         fig.savefig(
             args.output_dir / f"{filename}.pdf",
             format="pdf",
